@@ -225,6 +225,34 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" \
             2>&1 | tee "$RUNNER_TEMP/xcodebuild-device.log" | xcbeautify --renderer github-actions
 
+      # The same build as an .ipa, for putting on an iPhone without the paid
+      # Apple Developer Program: Sideloadly signs it with a free Apple ID on a
+      # Windows PC (docs/sideloading.md). It is unsigned here and holds no
+      # secrets: everything in it is in this public repository already.
+      - name: Package the iPhone build for sideloading
+        if: matrix.pick == '26'
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/DerivedData-device/Build/Products/Release-iphoneos/App.app"
+          # The Lock Screen and CarPlay display lives in the widget extension.
+          test -d "$app/PlugIns/MarkerPostWidgets.appex"
+          version="$(node -p "require('./package.json').version")"
+          work="$RUNNER_TEMP/ipa"
+          rm -rf "$work"
+          mkdir -p "$work/Payload"
+          cp -R "$app" "$work/Payload/"
+          ( cd "$work" && zip -qry "MarkerPost-$version-${GITHUB_SHA::7}.ipa" Payload )
+          rm -rf "$work/Payload"
+          ls -l "$work"
+      - name: Keep the iPhone app file
+        if: matrix.pick == '26'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: marker-post-iphone-ipa
+          path: ${{ runner.temp }}/ipa/*.ipa
+          if-no-files-found: error
+          retention-days: 30
+
       # The TestFlight job installs fastlane from ios/App/Gemfile.lock, so that it
       # always runs exactly the same code. There is no Ruby on the development
       # computer to write that file, so it is written here the first time and
