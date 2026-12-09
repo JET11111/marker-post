@@ -36,12 +36,12 @@ final class SurfacePictureTests: XCTestCase {
     private static let started = at(9, 7, 2)
 
     private static func post(_ road: String, _ roadClass: String, _ km: String, _ letter: String,
-                             _ context: String, confirmed: Bool = true, fixTime: Date = fix,
+                             _ context: String, confirmed: Bool = true, fixTime: Date? = nil,
                              stale: Bool = false) -> PostSnapshot {
         let tenth = km.split(separator: ".").map(String.init)
         let ref = "P\(tenth.first ?? km)/\(tenth.count > 1 ? tenth[1] : "0")\(letter)"
         return PostSnapshot(road: road, roadClass: roadClass, km: km, letter: letter, ref: ref,
-                            context: context, confirmed: confirmed, fixTime: fixTime, stale: stale,
+                            context: context, confirmed: confirmed, fixTime: fixTime ?? fix, stale: stale,
                             tracking: true)
     }
 
@@ -201,7 +201,7 @@ final class SurfacePictureTests: XCTestCase {
                 ForEach(rows.indices, id: \.self) { r in
                     GridRow {
                         ForEach(rows[r].indices, id: \.self) { c in
-                            cellView(rows[r][c])
+                            self.cellView(rows[r][c])
                         }
                     }
                 }
