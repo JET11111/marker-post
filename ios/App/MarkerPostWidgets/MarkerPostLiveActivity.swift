@@ -75,6 +75,18 @@ struct LivePost {
         }
         return "Started \(SurfaceText.time(startedAt, now: now))"
     }
+
+    /// The time on CarPlay and the watch, where every point of width goes to
+    /// the post: the clock time alone while the post is current ("14:32"),
+    /// "No GPS 14:32" once it is not, "Started 14:02" before the first fix.
+    /// The same short words as SurfaceText's shortest one-line forms.
+    var shortTimeText: String {
+        if let snapshot {
+            let when = SurfaceText.time(snapshot.fixTime, now: now)
+            return stale ? "No GPS \(when)" : when
+        }
+        return "Started \(SurfaceText.time(startedAt, now: now))"
+    }
 }
 
 // MARK: - Configuration
@@ -257,9 +269,9 @@ struct LiveActivityContent: View {
 }
 
 /// Lock Screen and banner. Three lines, each the full width of the card: the
-/// road and the post, the line under them, and the time. About 136 pt tall,
-/// and about 153 at most (a problem long enough to need two lines); iOS may
-/// cut off anything over 160.
+/// road and the post, the line under them, and the time. The post is as large
+/// as the 160 pt height iOS allows will take: about 151 pt tall with the post
+/// at its largest. ios/SurfacePictures checks every sample against the 160.
 ///
 /// Not private: ios/SurfacePictures draws it (and checks that 160).
 struct LiveActivityLockScreen: View {
@@ -274,12 +286,15 @@ struct LiveActivityLockScreen: View {
                     // The number is given its room first. A long interchange
                     // name wraps inside its badge before the number steps
                     // down a size.
-                    FittedPostNumber(snapshot: snapshot, large: 54, medium: 44, small: 34,
+                    FittedPostNumber(snapshot: snapshot, large: 66, medium: 56, small: 46,
                                      style: PostStyle.night, dimmed: post.stale)
                         .layoutPriority(1)
                 }
+                // One line for a problem too: every problem the app sends fits
+                // on one at the narrowest phone, and a second line would take
+                // the card over 160 pt now that the post is this large.
                 LiveContext(post: post, snapshot: snapshot, contextSize: 16, problemSize: 15,
-                            problemLines: 2)
+                            problemLines: 1)
             } else {
                 Text("Marker Post")
                     .font(.system(size: 15, weight: .semibold))
@@ -297,19 +312,41 @@ struct LiveActivityLockScreen: View {
 
 /// CarPlay Dashboard and Apple Watch Smart Stack. Apple's sizes for this
 /// family are 240 x 78, 240 x 100 and 170 x 78 pt in CarPlay, and from
-/// 152 x 69.5 pt (40 mm) to 198 x 81.5 pt (49 mm) on Apple Watch. There are
-/// two layouts, and the first that fits at full size is used.
+/// 152 x 69.5 pt (40 mm) to 198 x 81.5 pt (49 mm) on Apple Watch.
+///
+/// The post is what is read here, at a glance from the driving seat, so it is
+/// drawn as large as the panel allows. Layouts are tried from the largest post
+/// down, and the first that fits the panel in both directions is used. Two
+/// arrangements are tried at each size:
+///   * Tall: the post alone on the top line, across the whole panel; under it
+///     one small line with the road, the section and the time. This wins on
+///     the taller panel (240 x 100) and the narrow one (170 x 78).
+///   * Side: road, section and time in a slim column on the left, the post at
+///     the full height of the panel beside it. This wins on the short, wide
+///     panel (240 x 78).
+/// The time is written short here ("14:32", "No GPS 14:32") so that the width
+/// goes to the post. A problem takes the place of the section, in the warning
+/// colour, and only in the Tall arrangement, where it has the width to be read.
 ///
 /// Not private: ios/SurfacePictures draws it at each of those sizes.
 struct LiveActivitySmall: View {
     let post: LivePost
 
+    /// Post sizes to try, largest first. 64 is the most the tallest panel
+    /// (240 x 100) has height for.
+    static let postSizes: [CGFloat] = [64, 62, 60, 58, 56, 54, 52, 50, 48, 46, 44, 42, 40,
+                                       38, 36, 34, 32, 30, 28, 26, 24, 22, 20]
+
     var body: some View {
         Group {
             if let snapshot = post.snapshot {
-                ViewThatFits(in: .horizontal) {
-                    LiveSmallWide(post: post, snapshot: snapshot)
-                    LiveSmallStacked(post: post, snapshot: snapshot)
+                ViewThatFits {
+                    ForEach(Self.postSizes, id: \.self) { size in
+                        LiveSmallTall(post: post, snapshot: snapshot, size: size)
+                        if post.problem == nil {
+                            LiveSmallSide(post: post, snapshot: snapshot, size: size)
+                        }
+                    }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 3) {
@@ -319,8 +356,8 @@ struct LiveActivitySmall: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The lettering here is light whatever the car's or the watch's
         // appearance, so this layout brings its own navy card rather than
@@ -329,61 +366,87 @@ struct LiveActivitySmall: View {
     }
 }
 
-/// 240 pt wide and everything short: road, context and time on the left, the
-/// post on the right. It is only used where all of it fits at full size
-/// (about 53 pt tall), so nothing in it is ever cut.
-private struct LiveSmallWide: View {
+/// The short time, in the warning colour once the post is no longer current.
+/// It is never the part that gets cut: the line it is on cuts the section
+/// first.
+private struct LiveSmallTime: View {
+    let post: LivePost
+    let size: CGFloat
+
+    var body: some View {
+        PostTimeLine(text: post.shortTimeText, size: size,
+                     colour: post.stale ? PostPalette.warning : PostPalette.nightSecondary,
+                     emphasised: post.stale)
+    }
+}
+
+/// The section ("J4 – J5"), or a problem in its place. It asks for no width of
+/// its own, so it never makes the post smaller: it takes what is left on its
+/// line, shrinks a little, and is then cut at the end.
+private struct LiveSmallContext: View {
     let post: LivePost
     let snapshot: PostSnapshot
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let problem = post.problem {
+                Text(verbatim: problem)
+                    .foregroundStyle(PostPalette.warning)
+            } else {
+                Text(verbatim: snapshot.context)
+                    .foregroundStyle(post.stale ? PostPalette.nightSecondary : PostPalette.nightText)
+            }
+        }
+        .font(.system(size: size, weight: .semibold))
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The post alone across the top, the road, section and time under it.
+private struct LiveSmallTall: View {
+    let post: LivePost
+    let snapshot: PostSnapshot
+    let size: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PostNumber(snapshot: snapshot, size: size, style: PostStyle.night, dimmed: post.stale)
+            HStack(alignment: .center, spacing: 6) {
+                RoadBadge(road: snapshot.road, roadClass: snapshot.roadClass, fontSize: 12,
+                          style: PostStyle.night, dimmed: post.stale)
+                    .fixedSize()
+                LiveSmallContext(post: post, snapshot: snapshot, size: 12)
+                LiveSmallTime(post: post, size: 11)
+                    .fixedSize()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Road, section and time in a slim column; the post beside them at the full
+/// height of the panel, against its right-hand edge.
+private struct LiveSmallSide: View {
+    let post: LivePost
+    let snapshot: PostSnapshot
+    let size: CGFloat
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 RoadBadge(road: snapshot.road, roadClass: snapshot.roadClass, fontSize: 14,
                           style: PostStyle.night, dimmed: post.stale)
-                LiveContext(post: post, snapshot: snapshot, contextSize: 13, problemSize: 12,
-                            problemLines: 1)
-                LiveTime(post: post, size: 10)
+                LiveSmallContext(post: post, snapshot: snapshot, size: 12)
+                LiveSmallTime(post: post, size: 11)
             }
-            // The post takes the rest of the width and sits against the
-            // right-hand edge.
-            PostNumber(snapshot: snapshot, size: 38, style: PostStyle.night, dimmed: post.stale)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-    }
-}
-
-/// Everywhere else in this family (170 pt wide, a watch, a long context, a
-/// problem, a time with its day): road and post on one line, then the line
-/// under them, then the time, each the full width.
-///
-/// Three lines need about 65 pt with the post at its larger size. CarPlay
-/// (68 pt inside the margins) and the larger watches have that; the smaller
-/// watches (59.5 pt on the 40 mm) get the post a size down, so that nothing is
-/// squeezed.
-private struct LiveSmallStacked: View {
-    let post: LivePost
-    let snapshot: PostSnapshot
-
-    var body: some View {
-        ViewThatFits(in: .vertical) {
-            rows(large: 32, medium: 26, small: 22)
-            rows(large: 24, medium: 20, small: 17)
-        }
-    }
-
-    private func rows(large: CGFloat, medium: CGFloat, small: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(alignment: .center, spacing: 6) {
-                RoadBadge(road: snapshot.road, roadClass: snapshot.roadClass, fontSize: 14,
-                          style: PostStyle.night, dimmed: post.stale)
-                FittedPostNumber(snapshot: snapshot, large: large, medium: medium, small: small,
-                                 style: PostStyle.night, dimmed: post.stale)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            LiveContext(post: post, snapshot: snapshot, contextSize: 11, problemSize: 11,
-                        problemLines: 1)
-            LiveTime(post: post, size: 10)
+            // The column takes what the post leaves, so the post is never
+            // squeezed: this layout is only chosen where both fit.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            PostNumber(snapshot: snapshot, size: size, style: PostStyle.night, dimmed: post.stale)
+                .fixedSize()
         }
     }
 }

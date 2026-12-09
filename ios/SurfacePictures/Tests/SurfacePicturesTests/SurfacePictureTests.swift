@@ -129,27 +129,44 @@ final class SurfacePictureTests: XCTestCase {
     ]
 
     func testCarPlay() throws {
+        try drawSmall(sizes: Self.carPlaySizes, file: "carplay",
+                      title: "CarPlay Dashboard (iOS 26), Apple's three sizes",
+                      note: "The same views at the sizes Apple gives the small Live Activity in CarPlay. The panel brings its own navy card.")
+    }
+
+    // MARK: - Apple Watch
+
+    /// The same "small" Live Activity in the watch's Smart Stack: the 40 mm
+    /// and 49 mm sizes, the smallest and largest.
+    static let watchSizes: [CGSize] = [
+        CGSize(width: 152, height: 69.5), CGSize(width: 198, height: 81.5),
+    ]
+
+    func testWatch() throws {
+        try drawSmall(sizes: Self.watchSizes, file: "watch",
+                      title: "Apple Watch Smart Stack, smallest and largest",
+                      note: "The watch shows the same small layout as CarPlay.")
+    }
+
+    private func drawSmall(sizes: [CGSize], file: String, title: String, note: String) throws {
         var cells: [Cell] = []
         for sample in Self.samples {
-            for (index, size) in Self.carPlaySizes.enumerated() {
+            for (index, size) in sizes.enumerated() {
                 let panel = LiveActivitySmall(post: sample.post)
                     .frame(width: size.width, height: size.height)
                 let image = try draw(panel, proposed: ProposedViewSize(size))
                 cells.append(Cell(label: index == 0 ? sample.name : "", image: image,
-                                  detail: String(format: "%.0f × %.0f pt", size.width, size.height),
+                                  detail: String(format: "%.0f × %.1f pt", size.width, size.height),
                                   corner: 12))
                 if sample.name == Self.samples[0].name {
-                    try write(image, String(format: "carplay-%.0fx%.0f-usual.png", size.width, size.height))
+                    try write(image, String(format: "%@-%.0fx%.0f-usual.png", file, size.width, size.height))
                 }
             }
         }
-        let columns = Self.carPlaySizes.count
-        let sheetWidth = Self.carPlaySizes.reduce(0) { $0 + $1.width } + CGFloat(columns - 1) * 24 + 48
-        let sheet = contactSheet(
-            title: "CarPlay Dashboard (iOS 26), Apple's three sizes",
-            note: "The same views at the sizes Apple gives the small Live Activity in CarPlay. The panel brings its own navy card.",
-            cells: cells, columns: columns, width: sheetWidth)
-        try write(draw(sheet, scale: 2, proposed: ProposedViewSize(width: sheetWidth, height: nil)), "carplay.png")
+        let columns = sizes.count
+        let sheetWidth = max(sizes.reduce(0) { $0 + $1.width } + CGFloat(columns - 1) * 24 + 48, 420)
+        let sheet = contactSheet(title: title, note: note, cells: cells, columns: columns, width: sheetWidth)
+        try write(draw(sheet, scale: 2, proposed: ProposedViewSize(width: sheetWidth, height: nil)), "\(file).png")
     }
 
     // MARK: - Drawing
