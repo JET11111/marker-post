@@ -1,0 +1,8 @@
+# The pictures, and what Xcode builds
+/out/
+/.build/
+/.swiftpm/
+
+# Copied in from the widget extension by scripts/surface-pictures.mjs
+/Sources/SurfaceViews/*.swift
+!/Sources/SurfaceViews/Placeholder.swift

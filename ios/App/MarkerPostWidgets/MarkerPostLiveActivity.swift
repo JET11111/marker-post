@@ -55,6 +55,16 @@ struct LivePost {
         now = Date()
     }
 
+    /// The same values without a running Live Activity: for the pictures that
+    /// ios/SurfacePictures draws of these views, which a simulator cannot show.
+    init(snapshot: PostSnapshot?, problem: String?, stale: Bool, startedAt: Date, now: Date) {
+        self.snapshot = snapshot
+        self.problem = problem
+        self.stale = snapshot == nil ? false : stale
+        self.startedAt = startedAt
+        self.now = now
+    }
+
     /// "Updated 14:32", "No GPS since 14:32", or "Started 14:02" before the
     /// first fix. Always 24-hour. A time that is not from the day the views
     /// were drawn on carries its day: "No GPS since 21 Nov, 14:32".
@@ -250,7 +260,9 @@ struct LiveActivityContent: View {
 /// road and the post, the line under them, and the time. About 136 pt tall,
 /// and about 153 at most (a problem long enough to need two lines); iOS may
 /// cut off anything over 160.
-private struct LiveActivityLockScreen: View {
+///
+/// Not private: ios/SurfacePictures draws it (and checks that 160).
+struct LiveActivityLockScreen: View {
     let post: LivePost
 
     var body: some View {
@@ -287,7 +299,9 @@ private struct LiveActivityLockScreen: View {
 /// family are 240 x 78, 240 x 100 and 170 x 78 pt in CarPlay, and from
 /// 152 x 69.5 pt (40 mm) to 198 x 81.5 pt (49 mm) on Apple Watch. There are
 /// two layouts, and the first that fits at full size is used.
-private struct LiveActivitySmall: View {
+///
+/// Not private: ios/SurfacePictures draws it at each of those sizes.
+struct LiveActivitySmall: View {
     let post: LivePost
 
     var body: some View {
