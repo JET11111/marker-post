@@ -15,6 +15,7 @@ The same code runs in three places:
 | Web app (any phone or computer) | <https://jet11111.github.io/marker-post/>, then "Add to Home Screen" | this page |
 | Android app | an APK built by GitHub, installed by hand | [docs/android-app.md](docs/android-app.md) |
 | iPhone app | built and uploaded to TestFlight by GitHub (no Mac needed) | [docs/ios-testflight.md](docs/ios-testflight.md) |
+| iPhone app, before TestFlight | an .ipa built by GitHub, put on with Sideloadly and a free Apple ID (7 days at a time) | [docs/sideloading.md](docs/sideloading.md) |
 
 The phone apps add what a web page cannot do: the post on the Lock Screen, Dynamic Island and CarPlay (iPhone Live Activity), an ongoing notification (Android), home screen widgets, and tracking that carries on with the screen off. These have not yet been seen working on a real phone: see [docs/testing-on-device.md](docs/testing-on-device.md).
 

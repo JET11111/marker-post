@@ -2,6 +2,8 @@
 
 The web app has been checked in a desktop browser at phone sizes, in light and dark, online and with the network cut. On 22 November 2026 the Swift and Kotlin lookups passed on GitHub against 2,056 positions whose answers come from the web app's own code, and both phone apps compiled there. Nothing has yet been run on a real phone. What nobody but you can check is how it behaves there, with real GPS, in a real vehicle. This page is that list.
 
+No TestFlight yet? [sideloading.md](sideloading.md) puts the iPhone app on from a Windows PC with a free Apple ID.
+
 **Set it up before you move, and let a passenger do the pressing.** Everything here is designed to be glanced at, not operated, while driving.
 
 When something is wrong, the most useful thing you can send is: what you expected, what happened, a screenshot, and the text from **Settings and about** (the ⓘ button) **> Copy diagnostics**. That text holds the app version, the phone type and any errors. It never includes your position.
@@ -77,6 +79,8 @@ There is no separate CarPlay app, and nothing to set up in the car.
 6. Leave a widget untouched overnight. In the morning its time has its date in front ("22 Nov, 14:32").
 
 Widgets are refreshed by iOS when it chooses, so they can be minutes behind. That is why they show a time, and why the Live Activity exists.
+
+**Put on with Sideloadly** ([sideloading.md](sideloading.md))? Then the widgets staying on "No post yet" is expected, not a fault: with a free Apple ID the app and its widgets cannot share the last post. Check them again on the TestFlight build.
 
 ## F. Android
 
