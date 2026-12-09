@@ -370,10 +370,12 @@ Same visual language as the app (docs: design canvas linked from the README).
   write the time alone, "14:32", and "No GPS 14:32" once the post is not
   current, so that the post itself can fill the panel.
 - On CarPlay the post is drawn as large as the panel allows: layouts are tried
-  from the largest post down and the first that fits is used (about 56 pt on
-  the 240 x 78 panel, 60 pt on 240 x 100, 44 pt on 170 x 78, against 38 pt
-  before). The pictures from the "Live Activity pictures" job on GitHub
-  (`ios/SurfacePictures`) show every case.
+  from the largest post down and the first that fits is used. For "20.9 A"
+  that is about 56 pt on the 240 x 78 panel, 62 pt on 240 x 100 and 42 pt on
+  170 x 78 (it was 38, 38 and 32); a short number such as 9.1 goes up to
+  76 pt. A problem is never cut short: where it does not fit beside the road
+  it gets a line of its own. The pictures from the "Live Activity pictures"
+  job on GitHub (`ios/SurfacePictures`) show every case.
 - Times are 24-hour on every surface, whatever the phone's own setting. A time
   that is not from today carries its day ("21 Nov, 14:32"), and its year when
   that is not this year. A surface that can sit unchanged overnight redraws
