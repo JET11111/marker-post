@@ -78,11 +78,17 @@ struct LivePost {
 
     /// The time on CarPlay and the watch, where every point of width goes to
     /// the post: the clock time alone while the post is current ("14:32"),
-    /// "No GPS 14:32" once it is not, "Started 14:02" before the first fix.
-    /// The same short words as SurfaceText's shortest one-line forms.
+    /// "No GPS 14:32" once it is not, and for a post from an earlier day its
+    /// day alone ("No GPS 8 Dec"), the hour mattering less by then.
+    /// "Started 14:02" before the first fix. The same short words as
+    /// SurfaceText's shortest one-line forms.
     var shortTimeText: String {
         if let snapshot {
-            let when = SurfaceText.time(snapshot.fixTime, now: now)
+            let fix = snapshot.fixTime
+            if stale && SurfaceText.isAnotherDay(fix, now: now) {
+                return "No GPS \(SurfaceText.day(fix, now: now))"
+            }
+            let when = SurfaceText.time(fix, now: now)
             return stale ? "No GPS \(when)" : when
         }
         return "Started \(SurfaceText.time(startedAt, now: now))"
@@ -325,28 +331,37 @@ struct LiveActivityLockScreen: View {
 ///     the full height of the panel beside it. This wins on the short, wide
 ///     panel (240 x 78).
 /// The time is written short here ("14:32", "No GPS 14:32") so that the width
-/// goes to the post. A problem takes the place of the section, in the warning
-/// colour, and only in the Tall arrangement, where it has the width to be read.
+/// goes to the post.
+///
+/// A problem ("Precise Location is off") is never cut short: it takes the place
+/// of the section where it fits there in full, and otherwise has a line of its
+/// own, the post stepping down a size to make room. Side is not used with a
+/// problem: its column is too narrow to read one.
 ///
 /// Not private: ios/SurfacePictures draws it at each of those sizes.
 struct LiveActivitySmall: View {
     let post: LivePost
 
-    /// Post sizes to try, largest first. 64 is the most the tallest panel
-    /// (240 x 100) has height for.
-    static let postSizes: [CGFloat] = [64, 62, 60, 58, 56, 54, 52, 50, 48, 46, 44, 42, 40,
-                                       38, 36, 34, 32, 30, 28, 26, 24, 22, 20]
+    /// Post sizes to try, largest first. 76 is the most the tallest panel
+    /// (240 x 100) has height for, with a short number beside the column.
+    static let postSizes: [CGFloat] = [76, 74, 72, 70, 68, 66, 64, 62, 60, 58, 56, 54, 52, 50,
+                                       48, 46, 44, 42, 40, 38, 36, 34, 32, 30, 28, 26, 24, 22]
 
     var body: some View {
         Group {
             if let snapshot = post.snapshot {
                 ViewThatFits {
                     ForEach(Self.postSizes, id: \.self) { size in
-                        LiveSmallTall(post: post, snapshot: snapshot, size: size)
+                        LiveSmallTall(post: post, snapshot: snapshot, size: size, problemLine: false)
                         if post.problem == nil {
                             LiveSmallSide(post: post, snapshot: snapshot, size: size)
+                        } else {
+                            LiveSmallTall(post: post, snapshot: snapshot, size: size, problemLine: true)
                         }
                     }
+                    // Used only if nothing above fits at full size, which none
+                    // of Apple's sizes needs: the smallest, left to shrink.
+                    LiveSmallTall(post: post, snapshot: snapshot, size: 20, problemLine: post.problem != nil)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 3) {
@@ -380,47 +395,69 @@ private struct LiveSmallTime: View {
     }
 }
 
-/// The section ("J4 – J5"), or a problem in its place. It asks for no width of
-/// its own, so it never makes the post smaller: it takes what is left on its
-/// line, shrinks a little, and is then cut at the end.
-private struct LiveSmallContext: View {
+/// The section ("J4 – J5"). It asks for no width of its own, so it never
+/// makes the post smaller: it takes what is left on its line, shrinks a
+/// little, and is then cut at the end.
+private struct LiveSmallSection: View {
     let post: LivePost
     let snapshot: PostSnapshot
     let size: CGFloat
 
     var body: some View {
-        Group {
-            if let problem = post.problem {
-                Text(verbatim: problem)
-                    .foregroundStyle(PostPalette.warning)
-            } else {
-                Text(verbatim: snapshot.context)
-                    .foregroundStyle(post.stale ? PostPalette.nightSecondary : PostPalette.nightText)
-            }
-        }
-        .font(.system(size: size, weight: .semibold))
-        .lineLimit(1)
-        .minimumScaleFactor(0.6)
-        .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+        Text(verbatim: snapshot.context)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(post.stale ? PostPalette.nightSecondary : PostPalette.nightText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// The post alone across the top, the road, section and time under it.
+/// A problem, in the warning colour. Beside the road it asks for its full
+/// width, so that arrangement is only chosen where the whole of it can be
+/// read. On a line of its own it has the width of the panel, and shrinks a
+/// little if it must.
+private struct LiveSmallProblem: View {
+    let text: String
+    let size: CGFloat
+    let ownLine: Bool
+
+    var body: some View {
+        Text(verbatim: text)
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(PostPalette.warning)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(minWidth: 0, idealWidth: ownLine ? 0 : nil, maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The post alone across the top, the road, section and time under it. A
+/// problem goes beside the road in place of the section, or with
+/// `problemLine` on a line of its own between the post and the road.
 private struct LiveSmallTall: View {
     let post: LivePost
     let snapshot: PostSnapshot
     let size: CGFloat
+    let problemLine: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PostNumber(snapshot: snapshot, size: size, style: PostStyle.night, dimmed: post.stale)
+            if problemLine, let problem = post.problem {
+                LiveSmallProblem(text: problem, size: 12, ownLine: true)
+            }
             HStack(alignment: .center, spacing: 6) {
                 RoadBadge(road: snapshot.road, roadClass: snapshot.roadClass, fontSize: 12,
                           style: PostStyle.night, dimmed: post.stale)
                     .fixedSize()
-                LiveSmallContext(post: post, snapshot: snapshot, size: 12)
+                if let problem = post.problem, !problemLine {
+                    LiveSmallProblem(text: problem, size: 12, ownLine: false)
+                } else {
+                    LiveSmallSection(post: post, snapshot: snapshot, size: 12)
+                }
                 LiveSmallTime(post: post, size: 11)
-                    .fixedSize()
+                    .layoutPriority(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -439,7 +476,7 @@ private struct LiveSmallSide: View {
             VStack(alignment: .leading, spacing: 2) {
                 RoadBadge(road: snapshot.road, roadClass: snapshot.roadClass, fontSize: 14,
                           style: PostStyle.night, dimmed: post.stale)
-                LiveSmallContext(post: post, snapshot: snapshot, size: 12)
+                LiveSmallSection(post: post, snapshot: snapshot, size: 12)
                 LiveSmallTime(post: post, size: 11)
             }
             // The column takes what the post leaves, so the post is never
