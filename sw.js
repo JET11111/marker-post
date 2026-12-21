@@ -1,5 +1,5 @@
 // Service worker: precache app shell + dataset for full offline use.
-const CACHE = "markerpost-v27-mobile-map";
+const CACHE = "markerpost-v28-south-east";
 const ASSETS = [
   ".",
   "index.html",
@@ -14,6 +14,7 @@ const ASSETS = [
   "data/posts-supplemental.json",
   "manifest.json",
   "data/posts.json",
+  "data/posts-links.json",
   "data/junctions.json",
   "data/eras.json",
   "data/vms.json",

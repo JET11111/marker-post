@@ -2,6 +2,7 @@
 
 // ---------- data ----------
 let POSTS = [];
+let codedPosts = [];
 let JUNCTIONS = [];
 let ERAS = []; // Emergency Refuge Areas — only present on smart-motorway roads.
 let lastFoundPost = null;
@@ -11,7 +12,7 @@ const byRoad = new Map();
 
 async function loadData() {
   const [pRes, jRes, eRes] = await Promise.all([
-    fetch("data/posts.json", { cache: "force-cache" }),
+    fetch("data/posts.json", { cache: "no-cache" }),
     fetch("data/junctions.json", { cache: "force-cache" }),
     fetch("data/eras.json", { cache: "force-cache" }),
   ]);
@@ -34,6 +35,14 @@ async function loadData() {
     byRoad.get(p.road).push(p);
   }
   computeTravelBearings();
+  // Codes such as GC10 have no numeric chainage. Keep them out of distance maths.
+  try {
+    const response = await fetch("data/posts-links.json", { cache: "no-cache" });
+    if (response.ok) {
+      codedPosts = await response.json();
+      POSTS.push(...codedPosts);
+    }
+  } catch { /* Older offline installs may lack the code list. */ }
 }
 
 // ---------- geo ----------
@@ -80,6 +89,8 @@ function computeTravelBearings() {
     if (list.some((p) => p.link)) continue;
     if (list.length < 2) continue;
     list.sort((a, b) => a.distance - b.distance);
+    // A3 and tunnel sections reuse chainages in different locations.
+    if (list.some((p, i) => i && p.distance === list[i - 1].distance)) continue;
     const [road, dir] = k.split("|");
     const opp = POSTS.filter((q) => q.road === road && q.direction !== dir);
     if (!opp.length) continue;
@@ -330,6 +341,19 @@ function findPost() {
   const dist = parseFloat(el("g-dist").value);
   const dir = el("g-dir").value;
   const result = el("g-result");
+  const query = el("g-quick").value.trim().toUpperCase();
+  const coded = codedPosts.find(p => p.ref === query || p.road + " " + p.ref === query);
+  if (coded) {
+    lastFoundPost = coded;
+    result.classList.remove("hidden");
+    el("r-hero").classList.remove("hidden");
+    paintSign("r-road", "r-ref", coded);
+    el("r-detail").classList.remove("warn");
+    el("r-detail").textContent = coded.link + " · source survey date unknown";
+    el("r-waze").href = `https://waze.com/ul?ll=${coded.lat},${coded.lng}&navigate=yes`;
+    el("r-waze").classList.remove("hidden");
+    return;
+  }
   if (!road || Number.isNaN(dist) || !dir) {
     el("g-hint").textContent = "Enter road, distance and direction.";
     result.classList.add("hidden");
@@ -358,6 +382,12 @@ function findPost() {
     mode = "slip";
   }
 
+  if (match && posts.filter(p => p.ref === match.ref).length > 1) {
+    lastFoundPost = null;
+    result.classList.add("hidden");
+    el("g-hint").textContent = `Multiple locations. Search for ${road} ${match.ref} in Map and check the coordinates.`;
+    return;
+  }
   const hero = el("r-hero");
   lastFoundPost = match;
   result.classList.remove("hidden"); // reveal first so fitText can measure width
@@ -390,6 +420,11 @@ function findPost() {
 function parseQuick(s) {
   s = s.trim().toUpperCase();
   if (!s) return;
+  if (codedPosts.some(p => p.ref === s || p.road + " " + p.ref === s)) {
+    el("g-dist").value = "";
+    el("g-hint").textContent = "Source reference · no numeric chainage";
+    return;
+  }
   const road = (s.match(/\b(A\d+\(M\)|[AM]\d+M?)/) || [])[0];
   // Remove the road token first so its digits/letter don't get read as distance/dir.
   const rest = road ? s.replace(road, " ") : s;
@@ -738,6 +773,9 @@ async function init() {
   }
   populateRoads();
   el("g-road").addEventListener("change", onRoadChange);
+  for (const id of ["g-road", "g-dist", "g-dir"]) {
+    el(id).addEventListener("input", () => { el("g-quick").value = ""; });
+  }
   el("g-find").addEventListener("click", findPost);
   el("g-quick").addEventListener("input", (e) => parseQuick(e.target.value));
   for (const t of document.querySelectorAll(".tab"))

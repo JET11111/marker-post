@@ -43,7 +43,7 @@ class HampshireMap {
     this.host = $('map-app');
     this.host.innerHTML = `
       <div class="map-stage">
-        <div id="network-map" aria-label="Interactive Hampshire road map"></div>
+        <div id="network-map" aria-label="Interactive South East marker map"></div>
         <div class="map-search-area" role="search" aria-label="Search the map">
           <div class="map-search-wrap">${icon('search')}<input class="map-search" id="map-search" aria-label="Find a marker post, road or bay" type="search" autocomplete="off" spellcheck="false" placeholder="Search a post, road or bay" aria-controls="map-results"/><button id="map-search-clear" class="map-clear hidden" type="button" aria-label="Clear search">×</button></div>
           <div id="map-results" class="map-results hidden" aria-label="Search results"></div>
@@ -61,7 +61,7 @@ class HampshireMap {
       </dialog>
       <dialog class="map-dialog" id="map-data-dialog" aria-labelledby="map-data-title"><div class="map-detail-top"><h2 id="map-data-title">Data dates &amp; coverage</h2><button class="map-small-btn" id="map-data-close" type="button">Done</button></div><div id="map-data-content"></div></dialog>`;
     const L = window.L;
-    this.map = L.map('network-map', { zoomControl: false, preferCanvas: true, minZoom: 8, maxZoom: 19, maxBounds: [[49.9,-3.5],[52.2,.5]], maxBoundsViscosity: .7 }).setView([51.025,-1.32],10);
+    this.map = L.map('network-map', { zoomControl: false, preferCanvas: true, minZoom: 7, maxZoom: 19, maxBounds: [[49.9,-3.5],[52.4,2.2]], maxBoundsViscosity: .7 }).setView([51.025,-1.32],10);
     this.tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, keepBuffer: 1, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(this.map);
     this.map.attributionControl.addAttribution('<a href="https://www.arcgis.com/home/item.html?id=4b64217e40dc48ebb38315a9a95c96e5" target="_blank" rel="noopener">National Highways · OGL</a>');
     this.tiles.on('tileerror', () => { if (!this.tileErrorShown) { this.tileErrorShown = true; this.toast('Street background unavailable. Network records remain visible.'); } });
@@ -135,8 +135,8 @@ class HampshireMap {
       this.checkSourceDates();
     }
   }
-  fitPatch() { this.map.fitBounds([[50.72,-1.95],[51.4,-.73]], { padding: [30,30] }); this.closeDetail(); }
-  postFeature(p) { return { id: `post:${p.sourceId || `${p.road}:${p.ref}`}`, kind: 'post', title: p.ref, road: p.road, carriageway: p.direction, coordinate: [p.lng,p.lat], post: p }; }
+  fitPatch() { this.map.fitBounds(this.postFeatures.map(f => latLng(f.coordinate)), { padding: [30,30] }); this.closeDetail(); }
+  postFeature(p) { return { id: `post:${p.sourceId || `${p.road}:${p.ref}:${p.lat}:${p.lng}`}`, kind: 'post', title: p.ref, road: p.road, carriageway: p.direction, coordinate: [p.lng,p.lat], post: p }; }
   linkFeature(link, coordinate) {
     return { id: link.id, kind: link.form === 'L' ? 'layby' : link.form === 'EA' ? 'era' : 'link', title: link.form === 'L' ? 'Lay-by' : link.form === 'EA' ? 'Emergency area' : roadName(link.road), road: link.road, carriageway: link.carriageway, coordinate: coordinate || midpoint(link.coordinates), link, sourceKey: 'network' };
   }
@@ -255,7 +255,7 @@ class HampshireMap {
       }
     }
     results.classList.remove('hidden');
-    results.innerHTML = found.length ? found.slice(0,25).map((f, i) => `<button class="map-result" type="button" data-result="${i}"><span class="map-result-badge">${esc(f.kind === 'post' ? 'POST' : f.kind.toUpperCase())}</span><span><strong>${esc(f.title)}</strong><small>${esc(f.link?.description || (f.kind === 'road' ? 'Show this road on the map' : `${roadName(f.road)}${f.carriageway ? ` · carriageway ${f.carriageway}` : ''}`))}</small></span></button>`).join('') : '<div class="map-empty">No recorded match. Missing slip-road posts are not estimated. Try a road or junction to inspect its network links.</div>';
+    results.innerHTML = found.length ? found.slice(0,25).map((f, i) => `<button class="map-result" type="button" data-result="${i}"><span class="map-result-badge">${esc(f.kind === 'post' ? 'POST' : f.kind.toUpperCase())}</span><span><strong>${esc(f.title)}</strong><small>${esc((f.post && [roadName(f.road), f.post.link, f.post.lat.toFixed(5) + ', ' + f.post.lng.toFixed(5)].filter(Boolean).join(' · ')) || f.link?.description || (f.kind === 'road' ? 'Show this road on the map' : `${roadName(f.road)}${f.carriageway ? ` · carriageway ${f.carriageway}` : ''}`))}</small></span></button>`).join('') : '<div class="map-empty">No recorded match. Missing slip-road posts are not estimated. Try a road or junction to inspect its network links.</div>';
     results.querySelectorAll('[data-result]').forEach((button) => button.onclick = () => { const f = found[Number(button.dataset.result)]; if (f.kind === 'road') this.focusRoad(f.road); else this.select(f); results.classList.add('hidden'); });
   }
   focusRoad(road) {
@@ -326,7 +326,7 @@ class HampshireMap {
     $('map-data-content').innerHTML = `<p>A recent download is not the same as a recently verified road layout. Dates below are kept separate.</p>
       <div class="map-source-row"><span>Snapshot downloaded</span><strong>${dateLabel(n?.fetchedAt)}</strong></div><div class="map-source-row"><span>Network source data edited</span><strong>${dateLabel(sources.network?.dataLastEditDate)}</strong></div><div class="map-source-row"><span>Separate ERA source edited</span><strong>${dateLabel(sources.emergencyAreas?.dataLastEditDate)}</strong></div><div class="map-source-row"><span>Marker posts / junctions verified</span><strong>Unknown · existing app data</strong></div>
       <p class="map-warning">${esc(this.checkStatus || 'Source publication check is pending.')} ERA locations and availability remain unverified.</p>
-      <h3>Coverage</h3><p>National Highways roads in a Hampshire-area bounding box, with a connecting buffer. Includes A36 and NH-owned junction links. This is not an exact county or patrol boundary. The street background includes roads beyond the highlighted National Highways network.</p>
+      <h3>Coverage</h3><p>Marker posts cover the South East source map. Detailed National Highways road data covers a Hampshire-area bounding box, with a connecting buffer. Includes A36 and NH-owned junction links. This is not an exact county or patrol boundary. The street background includes roads beyond the highlighted National Highways network.</p>
       <h3>Emergency areas, shoulders and lay-bys</h3><p>National Highways records are displayed as supplied. The separate ERA layer was published before the two new M27 J9–J10 bays opened in February 2025. It cannot be treated as a complete current inventory. Amber icons identify those older records. Running-lane counts exclude recorded shoulders; absence of a shoulder record does not confirm there is no shoulder.</p>
       <h3>Marker posts</h3><p>Your existing references are preserved. Missing slip-road posts and interchange letters are not guessed from nearby mainline posts. Nearby-post distances are straight-line distances, not a surveyed chainage for the selected feature.</p>
       <h3>Sources</h3><p><a href="https://www.arcgis.com/home/item.html?id=4b64217e40dc48ebb38315a9a95c96e5" target="_blank" rel="noopener">National Highways Network Model</a> · <a href="https://www.arcgis.com/home/item.html?id=d293e5e9c6ea459896f1c3f06a470a87" target="_blank" rel="noopener">Emergency Areas</a> · Open Government Licence v3.0.<br>Street background © OpenStreetMap contributors; it is a separate source from the highlighted network.</p>
